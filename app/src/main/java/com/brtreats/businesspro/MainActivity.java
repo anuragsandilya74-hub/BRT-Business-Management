@@ -124,9 +124,11 @@ public class MainActivity extends Activity {
         if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
         customerSpinner=new Spinner(this);customerSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
         EditText date=edit("Date (YYYY-MM-DD)",false);date.setText(today());
-        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch Present");lunch.setChecked(true);
-        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner Present");dinner.setChecked(true);
-        add(text("Customer",14,true));add(customerSpinner);add(date);add(lunch);add(dinner);
+        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch Present (टिक = उपस्थित)");lunch.setChecked(false);
+        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner Present (टिक = उपस्थित)");dinner.setChecked(false);
+        add(text("Customer",14,true));add(customerSpinner);add(date);
+        add(text("जिस भोजन की डिलीवरी हुई है, उसी पर टिक लगाएँ। बिना टिक वाला भोजन अनुपस्थित माना जाएगा।",13,false));
+        add(lunch);add(dinner);
         add(button("Save Attendance",()->{
             String d=date.getText().toString().trim();if(d.isEmpty())d=today();
             String key=d+"_"+selectedCustomer(customerSpinner);
@@ -140,25 +142,78 @@ public class MainActivity extends Activity {
     }
     void showInvoice(){
         shell("Invoicing");
-        add(text("Tiffin Service Invoice",19,true));
+        add(text("Tiffin Service Invoice - Attendance Based",19,true));
+        if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
+        Spinner customer=new Spinner(this);
+        customer.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
+        Calendar cal=Calendar.getInstance();cal.set(Calendar.DAY_OF_MONTH,1);
+        EditText from=edit("From date (YYYY-MM-DD)",false);
+        from.setText(new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(cal.getTime()));
+        EditText to=edit("To date (YYYY-MM-DD)",false);to.setText(today());
         EditText name=edit("Customer name",false),phone=edit("Mobile number",false),address=edit("Address",false);
-        Spinner meal=new Spinner(this);meal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,mealTypes));
-        EditText amount=edit("Invoice amount (₹)",true),paid=edit("Amount received (₹)",true);
-        add(name);add(phone);add(address);add(text("Meal type",14,true));add(meal);add(amount);add(paid);
-        TextView due=text("Balance due: ₹0.00",17,true);add(due);
-        Runnable calc=()->due.setText(String.format(Locale.US,"Balance due: ₹%.2f",number(amount)-number(paid)));
-        amount.addTextChangedListener(watch(calc));paid.addTextChangedListener(watch(calc));
-        add(button("Calculate Balance",calc));
+        name.setText(customers.optJSONObject(0).optString("name"));
+        phone.setText(customers.optJSONObject(0).optString("phone"));
+        address.setText(customers.optJSONObject(0).optString("address"));
+        customer.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){
+                JSONObject c=customers.optJSONObject(pos);if(c!=null){name.setText(c.optString("name"));phone.setText(c.optString("phone"));address.setText(c.optString("address"));}
+            }
+        });
+        EditText amount=edit("Invoice amount (₹) - attendance calculation",true),paid=edit("Amount received (₹)",true);
+        TextView summary=text("पहले Calculate from Attendance दबाएँ।",14,true);
+        TextView due=text("Balance due: ₹0.00",17,true);
+        Runnable calcDue=()->due.setText(String.format(Locale.US,"Balance due: ₹%.2f",number(amount)-number(paid)));
+        amount.addTextChangedListener(watch(calcDue));paid.addTextChangedListener(watch(calcDue));
+        add(text("Customer",14,true));add(customer);add(text("Billing period",14,true));add(from);add(to);
+        add(name);add(phone);add(address);
+        add(button("Calculate from Attendance",()->{
+            try{
+                JSONObject result=attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim());
+                amount.setText(String.format(Locale.US,"%.2f",result.optDouble("amount")));
+                summary.setText("Plan: "+result.optString("plan")+"\nLunch present: "+result.optInt("lunchCount")+
+                    "  |  Dinner present: "+result.optInt("dinnerCount")+"\nकुल उपस्थित भोजन: "+result.optInt("mealCount")+
+                    "\nप्रति भोजन दर: ₹"+String.format(Locale.US,"%.2f",result.optDouble("rate"))+
+                    "\nअनुपस्थित भोजन का पैसा नहीं जोड़ा गया।");
+                calcDue.run();
+            }catch(Exception e){msg("Date YYYY-MM-DD में भरें। "+e.getMessage());}
+        }));
+        add(summary);add(amount);add(paid);add(due);
         add(button("Save Invoice + Generate PDF",()->{
             if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
-            JSONObject o=new JSONObject();
-            try{o.put("name",name.getText().toString());o.put("phone",phone.getText().toString());o.put("address",address.getText().toString());
-                o.put("meal",meal.getSelectedItem().toString());o.put("amount",number(amount));o.put("paid",number(paid));
-                o.put("date",today());invoices.put(o);save();makePdf(o);msg("Invoice सेव हो गया");
-            }catch(Exception e){msg(e.getMessage());}
+            try{
+                JSONObject calc=attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim());
+                JSONObject o=new JSONObject();
+                o.put("name",name.getText().toString());o.put("phone",phone.getText().toString());o.put("address",address.getText().toString());
+                o.put("meal","Attendance based");o.put("plan",calc.optString("plan"));o.put("from",from.getText().toString().trim());o.put("to",to.getText().toString().trim());
+                o.put("lunchCount",calc.optInt("lunchCount"));o.put("dinnerCount",calc.optInt("dinnerCount"));o.put("mealCount",calc.optInt("mealCount"));
+                o.put("rate",calc.optDouble("rate"));o.put("amount",number(amount));o.put("paid",number(paid));o.put("date",today());
+                invoices.put(o);save();makePdf(o);msg("Attendance के अनुसार invoice सेव हो गया");
+            }catch(Exception e){msg("पहले सही billing period भरें और Calculate from Attendance दबाएँ। "+e.getMessage());}
         }));
         add(text("Saved invoices: "+invoices.length(),14,false));
         nav();
+    }
+    JSONObject attendanceBill(int customerIndex,String fromText,String toText)throws Exception{
+        SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd",Locale.US);fmt.setLenient(false);
+        Calendar day=Calendar.getInstance();day.setTime(fmt.parse(fromText));
+        Date end=fmt.parse(toText);if(day.getTime().after(end))throw new Exception("From date, To date से आगे नहीं हो सकती।");
+        JSONObject customer=customers.optJSONObject(customerIndex);if(customer==null)throw new Exception("Customer नहीं मिला।");
+        String plan=customer.optString("plan","Lunch + Dinner");
+        int lunchCount=0,dinnerCount=0;
+        while(!day.getTime().after(end)){
+            String key=fmt.format(day.getTime())+"_"+customerIndex;
+            JSONObject a=attendance.optJSONObject(key);
+            if(a!=null){if(a.optBoolean("lunch",false))lunchCount++;if(a.optBoolean("dinner",false))dinnerCount++;}
+            day.add(Calendar.DAY_OF_MONTH,1);
+        }
+        int mealCount;double rate;
+        if(plan.equals("Lunch only")){mealCount=lunchCount;rate=1700.0/30.0;}
+        else if(plan.equals("Dinner only")){mealCount=dinnerCount;rate=1700.0/30.0;}
+        else{mealCount=lunchCount+dinnerCount;rate=3500.0/60.0;}
+        JSONObject result=new JSONObject();result.put("plan",plan);result.put("lunchCount",lunchCount);
+        result.put("dinnerCount",dinnerCount);result.put("mealCount",mealCount);result.put("rate",rate);
+        result.put("amount",mealCount*rate);return result;
     }
     android.text.TextWatcher watch(Runnable r){
         return new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}
@@ -174,12 +229,16 @@ public class MainActivity extends Activity {
             c.drawBitmap(b,null,new RectF((595-w)/2,18,(595+w)/2,18+h),p);}}catch(Exception ignored){}
         p.setColor(Color.rgb(20,65,105));p.setTextSize(23);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("B. R. TREATS",40,205,p);
         p.setColor(Color.DKGRAY);p.setTextSize(15);p.setTypeface(Typeface.DEFAULT);
-        String[] lines={"TIFFIN SERVICE INVOICE","Date: "+o.optString("date"),"Customer: "+o.optString("name"),
-          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Meal: "+o.optString("meal"),
+        String[] lines={"TIFFIN SERVICE INVOICE","Invoice date: "+o.optString("date"),"Customer: "+o.optString("name"),
+          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Plan: "+o.optString("plan"),
+          "Billing period: "+o.optString("from")+" to "+o.optString("to"),
+          "Lunch present: "+o.optInt("lunchCount"),"Dinner present: "+o.optInt("dinnerCount"),
+          "Total meals present: "+o.optInt("mealCount"),
+          String.format(Locale.US,"Rate per meal: Rs. %.2f",o.optDouble("rate")),
           String.format(Locale.US,"Invoice amount: Rs. %.2f",o.optDouble("amount")),
           String.format(Locale.US,"Received: Rs. %.2f",o.optDouble("paid")),
           String.format(Locale.US,"Balance due: Rs. %.2f",o.optDouble("amount")-o.optDouble("paid")),
-          "Thank you for choosing B. R. Treats!"};
+          "Absent meals are not charged.","Thank you for choosing B. R. Treats!"};
         int y=250;for(String s:lines){c.drawText(s,40,y,p);y+=38;}d.finishPage(page);
         try{File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
             FileOutputStream out=new FileOutputStream(f);d.writeTo(out);out.close();d.close();
