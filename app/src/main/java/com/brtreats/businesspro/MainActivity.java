@@ -8,119 +8,213 @@ import android.print.*;
 import android.content.*;
 import android.view.*;
 import android.widget.*;
+import org.json.*;
 import java.io.*;
 import java.text.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    EditText customer, phone, address, amount, paid;
-    Spinner meal;
-    TextView balance, status;
-    ImageView logo;
-    String[] meals = {"Lunch", "Dinner", "Lunch + Dinner together"};
+    LinearLayout root, body;
+    TextView notice;
+    EditText customerName, customerPhone, customerAddress;
+    Spinner customerSpinner;
+    final String PREF="brt_business_data";
+    JSONArray customers, invoices, manufacturing;
+    JSONObject attendance;
+    final String[] plans={"Lunch + Dinner","Lunch only","Dinner only"};
+    final double[] prices={3500,1700,1700};
+    final String[] mealTypes={"Lunch","Dinner","Lunch + Dinner together"};
 
-    int dp(int n) { return (int)(n * getResources().getDisplayMetrics().density); }
-
-    TextView label(String s, int z) {
-        TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(z); t.setTextColor(Color.rgb(35,48,62));
-        t.setPadding(0, dp(7), 0, dp(7)); return t;
+    int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
+    TextView text(String s,int size,boolean bold){
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size);
+        t.setTextColor(Color.rgb(35,48,62)); t.setPadding(0,dp(7),0,dp(7));
+        if(bold)t.setTypeface(null,1); return t;
     }
-
-    EditText field(String s, boolean number) {
-        EditText e = new EditText(this); e.setHint(s); e.setSingleLine(true);
-        if (number) e.setInputType(8194); return e;
+    EditText edit(String hint,boolean numeric){
+        EditText e=new EditText(this); e.setHint(hint); e.setSingleLine(true);
+        if(numeric)e.setInputType(8194); return e;
     }
-
-    public void onCreate(Bundle b) {
-        super.onCreate(b);
-        ScrollView sc = new ScrollView(this);
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(1); l.setPadding(dp(20),dp(18),dp(20),dp(24));
-        l.setBackgroundColor(Color.rgb(248,249,251)); sc.addView(l); setContentView(sc);
-
-        logo = new ImageView(this);
-        logo.setImageResource(com.brtreats.businesspro.R.drawable.brt_logo);
-        logo.setAdjustViewBounds(true);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(190),dp(190));
-        lp.gravity = Gravity.CENTER; logo.setLayoutParams(lp); l.addView(logo);
-
-        TextView h = label("B. R. TREATS",27); h.setTypeface(null,1);
-        h.setTextColor(Color.rgb(20,65,105)); h.setGravity(Gravity.CENTER); l.addView(h);
-        TextView sub = label("BUSINESS PRO 2.0  |  Tiffin Service",15);
-        sub.setGravity(Gravity.CENTER); l.addView(sub);
-        l.addView(label("Tiffin Invoice",21));
-
-        customer=field("Customer name",false); phone=field("Mobile number",false);
-        address=field("Address",false); l.addView(customer); l.addView(phone); l.addView(address);
-        l.addView(label("Meal type",15)); meal=new Spinner(this);
-        meal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,meals)); l.addView(meal);
-        amount=field("Invoice amount (₹)",true); paid=field("Amount received (₹)",true);
-        l.addView(amount); l.addView(paid); balance=label("Balance due: ₹0.00",18); l.addView(balance);
-        Button calc=new Button(this); calc.setText("Calculate balance"); l.addView(calc);
-        calc.setOnClickListener(v->calculate());
-        Button pdf=new Button(this); pdf.setText("Generate PDF and Print"); l.addView(pdf);
-        pdf.setOnClickListener(v->createPdf());
-        status=label("Works offline. Invoice preview and balance calculation.",13); l.addView(status);
+    Button button(String s,Runnable r){
+        Button b=new Button(this); b.setText(s);
+        b.setOnClickListener(v->r.run()); return b;
     }
-
-    double val(EditText e) {
-        try { return Double.parseDouble(e.getText().toString()); }
-        catch(Exception x) { return 0; }
+    void add(View v){body.addView(v,new LinearLayout.LayoutParams(-1,-2));}
+    void gap(){View v=new View(this);add(v);v.setLayoutParams(new LinearLayout.LayoutParams(1,dp(5)));}
+    String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
+    void load(){
+        android.content.SharedPreferences p=getSharedPreferences(PREF,0);
+        try{customers=new JSONArray(p.getString("customers","[]"));}catch(Exception e){customers=new JSONArray();}
+        try{invoices=new JSONArray(p.getString("invoices","[]"));}catch(Exception e){invoices=new JSONArray();}
+        try{manufacturing=new JSONArray(p.getString("manufacturing","[]"));}catch(Exception e){manufacturing=new JSONArray();}
+        try{attendance=new JSONObject(p.getString("attendance","{}"));}catch(Exception e){attendance=new JSONObject();}
     }
-
-    void calculate() {
-        balance.setText(String.format(Locale.US,"Balance due: ₹%.2f",val(amount)-val(paid)));
+    void save(){
+        getSharedPreferences(PREF,0).edit().putString("customers",customers.toString())
+          .putString("invoices",invoices.toString()).putString("manufacturing",manufacturing.toString())
+          .putString("attendance",attendance.toString()).apply();
     }
-
-    void createPdf() {
-        if(customer.getText().toString().trim().isEmpty() || amount.getText().toString().trim().isEmpty()) {
-            new AlertDialog.Builder(this).setMessage("Enter customer name and invoice amount.")
-                .setPositiveButton("OK",null).show(); return;
+    public void onCreate(Bundle b){
+        super.onCreate(b); load(); showHome();
+    }
+    void shell(String title){
+        ScrollView sc=new ScrollView(this);
+        root=new LinearLayout(this);root.setOrientation(1);
+        root.setPadding(dp(18),dp(14),dp(18),dp(24));root.setBackgroundColor(Color.rgb(248,249,251));
+        sc.addView(root);setContentView(sc);
+        TextView h=text("B. R. TREATS",25,true);h.setTextColor(Color.rgb(20,65,105));h.setGravity(Gravity.CENTER);addRoot(h);
+        TextView sub=text("BUSINESS PRO 3.0  |  "+title,14,false);sub.setGravity(Gravity.CENTER);addRoot(sub);
+        body=new LinearLayout(this);body.setOrientation(1);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
+        notice=text("",13,false);notice.setTextColor(Color.rgb(25,110,65));
+    }
+    void addRoot(View v){root.addView(v,new LinearLayout.LayoutParams(-1,-2));}
+    void nav(){
+        add(button("Home",()->showHome()));
+        add(button("Present / Absent",()->showAttendance()));
+        add(button("Invoicing",()->showInvoice()));
+        add(button("Food Manufacturing",()->showManufacturing()));
+    }
+    void showHome(){
+        shell("Home");
+        ImageView logo=new ImageView(this);
+        try{logo.setImageResource(R.drawable.brt_logo);}catch(Exception ignored){}
+        logo.setAdjustViewBounds(true);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(190),dp(170));lp.gravity=Gravity.CENTER;
+        body.addView(logo,lp);
+        TextView welcome=text("घर जैसा खाना उनके डोरस्टेप तक",18,true);welcome.setGravity(Gravity.CENTER);add(welcome);
+        add(text("आपका बिजनेस डैशबोर्ड",17,true));
+        add(button("1. Present / Absent",()->showAttendance()));
+        add(button("2. Invoicing",()->showInvoice()));
+        add(button("3. Food Manufacturing",()->showManufacturing()));
+        add(button("Customers: "+customers.length()+"   |   Invoices: "+invoices.length()+"   |   Manufacturing entries: "+manufacturing.length(),()->showCustomers()));
+        add(button("Customer List / Add Customer",()->showCustomers()));
+        add(text("डेटा इस मोबाइल में अपने आप सेव होता है।",13,false));
+    }
+    void showCustomers(){
+        shell("Customers");
+        add(text("नया ग्राहक जोड़ें",18,true));
+        EditText n=edit("Customer name",false),p=edit("Mobile number",false),a=edit("Address",false);
+        Spinner sp=new Spinner(this);sp.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,plans));
+        add(n);add(p);add(a);add(text("Monthly plan",14,true));add(sp);
+        add(button("Save Customer",()->{
+            if(n.getText().toString().trim().isEmpty()){msg("ग्राहक का नाम लिखें");return;}
+            JSONObject o=new JSONObject();
+            try{o.put("name",n.getText().toString().trim());o.put("phone",p.getText().toString().trim());
+                o.put("address",a.getText().toString().trim());o.put("plan",sp.getSelectedItem().toString());
+                o.put("active",true);customers.put(o);save();msg("ग्राहक सेव हो गया");showCustomers();
+            }catch(Exception e){msg(e.getMessage());}
+        }));
+        add(text("ग्राहक सूची ("+customers.length()+")",18,true));
+        for(int i=0;i<customers.length();i++){
+            JSONObject o=customers.optJSONObject(i);
+            if(o!=null)add(text((i+1)+". "+o.optString("name")+"  |  "+o.optString("plan")+"  |  "+o.optString("phone"),14,false));
         }
-        calculate();
-        PdfDocument d=new PdfDocument();
-        PdfDocument.Page p=d.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
-        Canvas c=p.getCanvas(); Paint a=new Paint(3);
-        try {
-            Bitmap bmp=BitmapFactory.decodeResource(getResources(),R.drawable.brt_logo);
-            if(bmp!=null) {
-                float scale=Math.min(220f/bmp.getWidth(),170f/bmp.getHeight());
-                float w=bmp.getWidth()*scale, h=bmp.getHeight()*scale;
-                c.drawBitmap(bmp,null,new RectF((595-w)/2f,18,(595+w)/2f,18+h),a);
-            }
-        } catch(Exception ignored) {}
-        a.setColor(Color.rgb(20,65,105)); a.setTextSize(24);
-        a.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        c.drawText("B. R. TREATS",40,220,a);
-        a.setColor(Color.DKGRAY); a.setTextSize(15); a.setTypeface(Typeface.DEFAULT);
-        String[] rows={"TIFFIN SERVICE INVOICE",
-            "Date: "+new SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(new Date()),
-            "Customer: "+customer.getText(),"Phone: "+phone.getText(),"Address: "+address.getText(),
-            "Meal: "+meal.getSelectedItem(),"Invoice amount: Rs. "+val(amount),
-            "Received: Rs. "+val(paid),"Balance due: Rs. "+(val(amount)-val(paid)),
-            "Thank you for choosing B. R. Treats!"};
-        int y=270; for(String s:rows) { c.drawText(s,40,y,a); y+=36; }
-        d.finishPage(p);
-        try {
-            File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
-            FileOutputStream o=new FileOutputStream(f); d.writeTo(o); o.close(); d.close();
-            PrintManager pm=(PrintManager)getSystemService(PRINT_SERVICE);
-            pm.print("BRT Invoice",new PrintDocumentAdapter() {
-                public void onLayout(PrintAttributes oldA,PrintAttributes newA,CancellationSignal cs,LayoutResultCallback cb,Bundle ex) {
-                    cb.onLayoutFinished(new PrintDocumentInfo.Builder(f.getName())
-                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(),true);
-                }
-                public void onWrite(PageRange[] pages,ParcelFileDescriptor dest,CancellationSignal cs,WriteResultCallback cb) {
-                    try(InputStream in=new FileInputStream(f); OutputStream out=new FileOutputStream(dest.getFileDescriptor())) {
-                        byte[] b=new byte[8192]; int n;
-                        while((n=in.read(b))>0) out.write(b,0,n);
-                        cb.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
-                    } catch(Exception e) { cb.onWriteFailed(e.toString()); }
-                }
-            },null);
-            status.setText("PDF generated with B. R. Treats logo. Print preview opened.");
-        } catch(Exception e) { d.close(); status.setText("PDF error: "+e.getMessage()); }
+        nav();
     }
+    String[] customerNames(){
+        String[] a=new String[customers.length()];
+        for(int i=0;i<a.length;i++)a[i]=customers.optJSONObject(i).optString("name");
+        if(a.length==0)return new String[]{"No customers - add customer first"};
+        return a;
+    }
+    int selectedCustomer(Spinner s){return Math.max(0,s.getSelectedItemPosition());}
+    void showAttendance(){
+        shell("Present / Absent");
+        add(text("दैनिक हाजिरी",18,true));
+        if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
+        customerSpinner=new Spinner(this);customerSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
+        EditText date=edit("Date (YYYY-MM-DD)",false);date.setText(today());
+        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch Present");lunch.setChecked(true);
+        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner Present");dinner.setChecked(true);
+        add(text("Customer",14,true));add(customerSpinner);add(date);add(lunch);add(dinner);
+        add(button("Save Attendance",()->{
+            String d=date.getText().toString().trim();if(d.isEmpty())d=today();
+            String key=d+"_"+selectedCustomer(customerSpinner);
+            JSONObject v=new JSONObject();
+            try{v.put("customer",customerSpinner.getSelectedItem().toString());v.put("lunch",lunch.isChecked());v.put("dinner",dinner.isChecked());
+                attendance.put(key,v);save();msg("हाजिरी सेव हो गई: "+d);
+            }catch(Exception e){msg(e.getMessage());}
+        }));
+        add(text("नोट: Lunch और Dinner की हाजिरी अलग-अलग सेव होती है। अनुपस्थित भोजन का हिसाब बिल बनाते समय देखा जा सकता है।",13,false));
+        nav();
+    }
+    void showInvoice(){
+        shell("Invoicing");
+        add(text("Tiffin Service Invoice",19,true));
+        EditText name=edit("Customer name",false),phone=edit("Mobile number",false),address=edit("Address",false);
+        Spinner meal=new Spinner(this);meal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,mealTypes));
+        EditText amount=edit("Invoice amount (₹)",true),paid=edit("Amount received (₹)",true);
+        add(name);add(phone);add(address);add(text("Meal type",14,true));add(meal);add(amount);add(paid);
+        TextView due=text("Balance due: ₹0.00",17,true);add(due);
+        Runnable calc=()->due.setText(String.format(Locale.US,"Balance due: ₹%.2f",number(amount)-number(paid)));
+        amount.addTextChangedListener(watch(calc));paid.addTextChangedListener(watch(calc));
+        add(button("Calculate Balance",calc));
+        add(button("Save Invoice + Generate PDF",()->{
+            if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
+            JSONObject o=new JSONObject();
+            try{o.put("name",name.getText().toString());o.put("phone",phone.getText().toString());o.put("address",address.getText().toString());
+                o.put("meal",meal.getSelectedItem().toString());o.put("amount",number(amount));o.put("paid",number(paid));
+                o.put("date",today());invoices.put(o);save();makePdf(o);msg("Invoice सेव हो गया");
+            }catch(Exception e){msg(e.getMessage());}
+        }));
+        add(text("Saved invoices: "+invoices.length(),14,false));
+        nav();
+    }
+    android.text.TextWatcher watch(Runnable r){
+        return new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){r.run();}
+            public void afterTextChanged(android.text.Editable e){}};
+    }
+    double number(EditText e){try{return Double.parseDouble(e.getText().toString().trim());}catch(Exception x){return 0;}}
+    void makePdf(JSONObject o){
+        PdfDocument d=new PdfDocument();PdfDocument.Page page=d.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
+        Canvas c=page.getCanvas();Paint p=new Paint(3);
+        try{Bitmap b=BitmapFactory.decodeResource(getResources(),R.drawable.brt_logo);if(b!=null){
+            float sc=Math.min(180f/b.getWidth(),145f/b.getHeight());float w=b.getWidth()*sc,h=b.getHeight()*sc;
+            c.drawBitmap(b,null,new RectF((595-w)/2,18,(595+w)/2,18+h),p);}}catch(Exception ignored){}
+        p.setColor(Color.rgb(20,65,105));p.setTextSize(23);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("B. R. TREATS",40,205,p);
+        p.setColor(Color.DKGRAY);p.setTextSize(15);p.setTypeface(Typeface.DEFAULT);
+        String[] lines={"TIFFIN SERVICE INVOICE","Date: "+o.optString("date"),"Customer: "+o.optString("name"),
+          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Meal: "+o.optString("meal"),
+          String.format(Locale.US,"Invoice amount: Rs. %.2f",o.optDouble("amount")),
+          String.format(Locale.US,"Received: Rs. %.2f",o.optDouble("paid")),
+          String.format(Locale.US,"Balance due: Rs. %.2f",o.optDouble("amount")-o.optDouble("paid")),
+          "Thank you for choosing B. R. Treats!"};
+        int y=250;for(String s:lines){c.drawText(s,40,y,p);y+=38;}d.finishPage(page);
+        try{File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
+            FileOutputStream out=new FileOutputStream(f);d.writeTo(out);out.close();d.close();
+            PrintManager pm=(PrintManager)getSystemService(PRINT_SERVICE);
+            pm.print("BRT Invoice",new PrintDocumentAdapter(){
+                public void onLayout(PrintAttributes oldA,PrintAttributes newA,CancellationSignal cs,LayoutResultCallback cb,Bundle ex){
+                    cb.onLayoutFinished(new PrintDocumentInfo.Builder(f.getName()).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(),true);}
+                public void onWrite(PageRange[] pages,ParcelFileDescriptor dest,CancellationSignal cs,WriteResultCallback cb){
+                    try(InputStream in=new FileInputStream(f);OutputStream out=new FileOutputStream(dest.getFileDescriptor())){
+                        byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);cb.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                    }catch(Exception e){cb.onWriteFailed(e.toString());}}
+            },null);
+        }catch(Exception e){d.close();msg("PDF error: "+e.getMessage());}
+    }
+    void showManufacturing(){
+        shell("Food Manufacturing");
+        add(text("Garlic Peeling / Ginger Peeling",19,true));
+        Spinner service=new Spinner(this);service.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Garlic Peeling","Ginger Peeling"}));
+        EditText party=edit("Customer / Party name",false),qty=edit("Quantity (kg)",true),rate=edit("Rate per kg (₹)",true),received=edit("Amount received (₹)",true);
+        TextView total=text("Total: ₹0.00",17,true);
+        add(text("Service",14,true));add(service);add(party);add(qty);add(rate);add(received);add(total);
+        Runnable calc=()->{double t=number(qty)*number(rate);total.setText(String.format(Locale.US,"Total: ₹%.2f   |   Balance: ₹%.2f",t,t-number(received)));};
+        qty.addTextChangedListener(watch(calc));rate.addTextChangedListener(watch(calc));received.addTextChangedListener(watch(calc));
+        add(button("Save Manufacturing Record",()->{
+            if(party.getText().toString().trim().isEmpty()){msg("Party name भरें");return;}
+            JSONObject o=new JSONObject();try{o.put("service",service.getSelectedItem().toString());o.put("party",party.getText().toString());
+                o.put("quantity",number(qty));o.put("rate",number(rate));o.put("total",number(qty)*number(rate));o.put("received",number(received));o.put("date",today());
+                manufacturing.put(o);save();msg("Manufacturing record सेव हो गया");showManufacturing();
+            }catch(Exception e){msg(e.getMessage());}
+        }));
+        add(text("Saved records: "+manufacturing.length(),14,false));
+        for(int i=manufacturing.length()-1;i>=0&&i>=manufacturing.length()-10;i--){
+            JSONObject o=manufacturing.optJSONObject(i);if(o!=null)add(text(o.optString("date")+" | "+o.optString("service")+" | "+o.optString("party")+" | ₹"+o.optDouble("total"),13,false));
+        }
+        nav();
+    }
+    void msg(String s){new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK",null).show();}
 }
