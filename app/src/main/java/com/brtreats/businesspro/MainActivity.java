@@ -290,7 +290,13 @@ public class MainActivity extends Activity {
         }
         nav();
     }
-    void sharePdf(File file){\n        try{Uri uri=FileProvider.getUriForFile(this,"com.brtreats.businesspro.fileprovider",file);\n            Intent share=new Intent(Intent.ACTION_SEND);share.setType("application/pdf");share.putExtra(Intent.EXTRA_STREAM,uri);\n            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(share,"Share BRT invoice PDF"));\n        }catch(Exception e){msg("PDF share error: "+e.getMessage());}\n    }\n    Bitmap makeQr(String value,int width,int height)throws Exception{
+    void sharePdf(File file){
+        try{Uri uri=FileProvider.getUriForFile(this,"com.brtreats.businesspro.fileprovider",file);
+            Intent share=new Intent(Intent.ACTION_SEND);share.setType("application/pdf");share.putExtra(Intent.EXTRA_STREAM,uri);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(share,"Share BRT invoice PDF"));
+        }catch(Exception e){msg("PDF share error: "+e.getMessage());}
+    }
+    Bitmap makeQr(String value,int width,int height)throws Exception{
         BitMatrix matrix=new MultiFormatWriter().encode(value,BarcodeFormat.QR_CODE,width,height);
         Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         for(int x=0;x<width;x++)for(int y=0;y<height;y++)bitmap.setPixel(x,y,matrix.get(x,y)?Color.BLACK:Color.WHITE);
@@ -303,7 +309,7 @@ public class MainActivity extends Activity {
             LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(12),dp(18),dp(12));box.setOrientation(1);
             TextView title=text("Scan to pay B. R. Treats",18,true);title.setGravity(Gravity.CENTER);box.addView(title);
             box.addView(image,new LinearLayout.LayoutParams(-1,dp(280)));
-            TextView id=text("UPI ID: "+UPI_ID+"\\nPayee: "+UPI_NAME+"\\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
+            TextView id=text("UPI ID: "+UPI_ID+"\nPayee: "+UPI_NAME+"\\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
             new AlertDialog.Builder(this).setView(box).setPositiveButton("Close",null).show();
         }catch(Exception e){msg("QR बनाने में समस्या: "+e.getMessage());}
     }
