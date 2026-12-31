@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     EditText customerName, customerPhone, customerAddress;
     Spinner customerSpinner;
     final String PREF="brt_business_data";
-    final String UPI_ID="anuragsandilya.74@oksbi";
+    final String UPI_ID="9161078465@ybl";
     final String UPI_NAME="Anurag Tripathi";
     JSONArray customers, invoices, manufacturing;
     JSONObject attendance;
@@ -127,25 +127,48 @@ public class MainActivity extends Activity {
     }
     int selectedCustomer(Spinner s){return Math.max(0,s.getSelectedItemPosition());}
     void showAttendance(){
-        shell("Present / Absent");
-        add(text("दैनिक हाजिरी",18,true));
+        shell("Meal Absence");
+        add(text("मासिक ग्राहक की अनुपस्थिति",18,true));
         if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
-        customerSpinner=new Spinner(this);customerSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
+        customerSpinner=new Spinner(this);
+        customerSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
         EditText date=edit("Date (YYYY-MM-DD)",false);date.setText(today());
-        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch: PRESENT ✓ / ABSENT □  — Present के लिए टिक लगाएँ");lunch.setChecked(false);
-        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner: PRESENT ✓ / ABSENT □  — Present के लिए टिक लगाएँ");dinner.setChecked(false);
-        add(text("Customer",14,true));add(customerSpinner);add(date);
-        add(text("शुरुआत में Lunch और Dinner दोनों ABSENT रहते हैं। जिस भोजन की डिलीवरी हुई हो, उसी के सामने टिक लगाएँ। टिक = PRESENT, बिना टिक = ABSENT।",13,false));
-        add(lunch);add(dinner);
+        CheckBox lunchAbsent=new CheckBox(this);lunchAbsent.setText("Lunch Absent — आज लंच नहीं दिया गया");
+        CheckBox dinnerAbsent=new CheckBox(this);dinnerAbsent.setText("Dinner Absent — आज डिनर नहीं दिया गया");
+        TextView planNote=text("",13,false);
+        Runnable updatePlan=()->{
+            JSONObject c=customers.optJSONObject(selectedCustomer(customerSpinner));
+            String plan=c==null?"Lunch + Dinner":c.optString("plan","Lunch + Dinner");
+            lunchAbsent.setVisibility(plan.equals("Dinner only")?View.GONE:View.VISIBLE);
+            dinnerAbsent.setVisibility(plan.equals("Lunch only")?View.GONE:View.VISIBLE);
+            planNote.setText("ग्राहक का प्लान: "+plan+"। केवल अनुपस्थित भोजन पर टिक करें। बिना टिक = भोजन दिया गया।");
+            String key=date.getText().toString().trim()+"_"+selectedCustomer(customerSpinner);
+            JSONObject saved=attendance.optJSONObject(key);
+            lunchAbsent.setChecked(saved!=null&&saved.optBoolean("lunchAbsent",false));
+            dinnerAbsent.setChecked(saved!=null&&saved.optBoolean("dinnerAbsent",false));
+        };
+        add(text("Customer",14,true));add(customerSpinner);add(date);add(planNote);
+        add(lunchAbsent);add(dinnerAbsent);
+        customerSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){updatePlan.run();}
+        });
+        date.addTextChangedListener(watch(updatePlan));
+        updatePlan.run();
         add(button("Save Attendance",()->{
             String d=date.getText().toString().trim();if(d.isEmpty())d=today();
             String key=d+"_"+selectedCustomer(customerSpinner);
             JSONObject v=new JSONObject();
-            try{v.put("customer",customerSpinner.getSelectedItem().toString());v.put("lunch",lunch.isChecked());v.put("dinner",dinner.isChecked());
-                attendance.put(key,v);save();msg("हाजिरी सेव हो गई: "+d);
+            try{
+                JSONObject c=customers.optJSONObject(selectedCustomer(customerSpinner));
+                String plan=c==null?"Lunch + Dinner":c.optString("plan","Lunch + Dinner");
+                v.put("customer",customerSpinner.getSelectedItem().toString());
+                v.put("lunchAbsent",!plan.equals("Dinner only")&&lunchAbsent.isChecked());
+                v.put("dinnerAbsent",!plan.equals("Lunch only")&&dinnerAbsent.isChecked());
+                attendance.put(key,v);save();msg("अनुपस्थिति सेव हो गई: "+d);
             }catch(Exception e){msg(e.getMessage());}
         }));
-        add(text("नोट: टिक = Present और बिना टिक = Absent। Lunch और Dinner अलग-अलग सेव होते हैं।",13,false));
+        add(text("टिक = अनुपस्थित / डिलीवरी नहीं हुई। बिना टिक = उपस्थित / डिलीवरी हुई। Lunch और Dinner अलग-अलग सेव होते हैं।",13,false));
         nav();
     }
     void showInvoice(){
@@ -222,7 +245,7 @@ public class MainActivity extends Activity {
         while(!day.getTime().after(end)){
             String key=fmt.format(day.getTime())+"_"+customerIndex;
             JSONObject a=attendance.optJSONObject(key);
-            if(a!=null){if(a.optBoolean("lunch",false))lunchCount++;if(a.optBoolean("dinner",false))dinnerCount++;}
+            if(a!=null){if(!a.optBoolean("lunchAbsent",false))lunchCount++;if(!a.optBoolean("dinnerAbsent",false))dinnerCount++;}else{if(!plan.equals("Dinner only"))lunchCount++;if(!plan.equals("Lunch only"))dinnerCount++;}
             day.add(Calendar.DAY_OF_MONTH,1);
         }
         int mealCount;double rate;
