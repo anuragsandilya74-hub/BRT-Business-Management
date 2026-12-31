@@ -153,6 +153,7 @@ public class MainActivity extends Activity {
         add(text("Tiffin Service Invoice - Attendance Based",19,true));
         if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
         Spinner customer=new Spinner(this);
+        Spinner mealType=new Spinner(this);mealType.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,mealTypes));
         customer.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
         Calendar cal=Calendar.getInstance();cal.set(Calendar.DAY_OF_MONTH,1);
         EditText from=edit("From date (YYYY-MM-DD)",false);
@@ -173,13 +174,13 @@ public class MainActivity extends Activity {
         TextView due=text("Balance due: ₹0.00",17,true);
         Runnable calcDue=()->due.setText(String.format(Locale.US,"Balance due: ₹%.2f",number(amount)-number(paid)));
         amount.addTextChangedListener(watch(calcDue));paid.addTextChangedListener(watch(calcDue));
-        add(text("Customer",14,true));add(customer);add(text("Billing period",14,true));add(from);add(to);
+        add(text("Customer",14,true));add(customer);add(text("Meal type",14,true));add(mealType);add(text("Billing period",14,true));add(from);add(to);
         add(name);add(phone);add(address);
         add(button("Calculate from Attendance",()->{
             try{
-                JSONObject result=attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim());
+                JSONObject result=applyMealType(attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim()),mealType.getSelectedItem().toString());
                 amount.setText(String.format(Locale.US,"%.2f",result.optDouble("amount")));
-                summary.setText("Plan: "+result.optString("plan")+"\nLunch present: "+result.optInt("lunchCount")+
+                summary.setText("Plan: "+result.optString("plan")+"\nMeal type: "+result.optString("meal")+"\nLunch present: "+result.optInt("lunchCount")+
                     "  |  Dinner present: "+result.optInt("dinnerCount")+"\nकुल उपस्थित भोजन: "+result.optInt("mealCount")+
                     "\nप्रति भोजन दर: ₹"+String.format(Locale.US,"%.2f",result.optDouble("rate"))+
                     "\nअनुपस्थित भोजन का पैसा नहीं जोड़ा गया।");
@@ -192,10 +193,10 @@ public class MainActivity extends Activity {
         add(button("Save Invoice + Generate PDF",()->{
             if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
             try{
-                JSONObject calc=attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim());
+                JSONObject calc=applyMealType(attendanceBill(selectedCustomer(customer),from.getText().toString().trim(),to.getText().toString().trim()),mealType.getSelectedItem().toString());
                 JSONObject o=new JSONObject();
                 o.put("name",name.getText().toString());o.put("phone",phone.getText().toString());o.put("address",address.getText().toString());
-                o.put("meal","Attendance based");o.put("plan",calc.optString("plan"));o.put("from",from.getText().toString().trim());o.put("to",to.getText().toString().trim());
+                o.put("meal",calc.optString("meal"));o.put("plan",calc.optString("plan"));o.put("from",from.getText().toString().trim());o.put("to",to.getText().toString().trim());
                 o.put("lunchCount",calc.optInt("lunchCount"));o.put("dinnerCount",calc.optInt("dinnerCount"));o.put("mealCount",calc.optInt("mealCount"));
                 o.put("rate",calc.optDouble("rate"));o.put("amount",number(amount));o.put("paid",number(paid));o.put("date",today());
                 invoices.put(o);save();makePdf(o);msg("Attendance के अनुसार invoice सेव हो गया");
@@ -203,6 +204,13 @@ public class MainActivity extends Activity {
         }));
         add(text("Saved invoices: "+invoices.length(),14,false));
         nav();
+    }
+    JSONObject applyMealType(JSONObject result,String meal)throws Exception{
+        int lunch=result.optInt("lunchCount"),dinner=result.optInt("dinnerCount");
+        int count=meal.equals("Lunch")?lunch:(meal.equals("Dinner")?dinner:lunch+dinner);
+        double rate=result.optString("plan").equals("Lunch + Dinner")?3500.0/60.0:1700.0/30.0;
+        result.put("meal",meal);result.put("mealCount",count);result.put("rate",rate);result.put("amount",count*rate);
+        return result;
     }
     JSONObject attendanceBill(int customerIndex,String fromText,String toText)throws Exception{
         SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd",Locale.US);fmt.setLenient(false);
@@ -240,7 +248,7 @@ public class MainActivity extends Activity {
         p.setColor(Color.rgb(20,65,105));p.setTextSize(23);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("B. R. TREATS",40,205,p);
         p.setColor(Color.DKGRAY);p.setTextSize(15);p.setTypeface(Typeface.DEFAULT);
         String[] lines={"TIFFIN SERVICE INVOICE","Invoice date: "+o.optString("date"),"Customer: "+o.optString("name"),
-          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Plan: "+o.optString("plan"),
+          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Plan: "+o.optString("plan"),"Meal type: "+o.optString("meal"),
           "Billing period: "+o.optString("from")+" to "+o.optString("to"),
           "Lunch present: "+o.optInt("lunchCount"),"Dinner present: "+o.optInt("dinnerCount"),
           "Total meals present: "+o.optInt("mealCount"),
