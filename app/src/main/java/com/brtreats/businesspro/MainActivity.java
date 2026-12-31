@@ -8,6 +8,11 @@ import android.print.*;
 import android.content.*;
 import android.view.*;
 import android.widget.*;
+import android.net.Uri;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.WriterException;
 import org.json.*;
 import java.io.*;
 import java.text.*;
@@ -19,6 +24,8 @@ public class MainActivity extends Activity {
     EditText customerName, customerPhone, customerAddress;
     Spinner customerSpinner;
     final String PREF="brt_business_data";
+    final String UPI_ID="anuragsandilya.74@oksbi";
+    final String UPI_NAME="Anurag Tripathi";
     JSONArray customers, invoices, manufacturing;
     JSONObject attendance;
     final String[] plans={"Lunch + Dinner","Lunch only","Dinner only"};
@@ -137,7 +144,7 @@ public class MainActivity extends Activity {
                 attendance.put(key,v);save();msg("हाजिरी सेव हो गई: "+d);
             }catch(Exception e){msg(e.getMessage());}
         }));
-        add(text("नोट: Lunch और Dinner की हाजिरी अलग-अलग सेव होती है। अनुपस्थित भोजन का हिसाब बिल बनाते समय देखा जा सकता है।",13,false));
+        add(text("नोट: टिक = Present और बिना टिक = Absent। Lunch और Dinner अलग-अलग सेव होते हैं।",13,false));
         nav();
     }
     void showInvoice(){
@@ -179,6 +186,8 @@ public class MainActivity extends Activity {
             }catch(Exception e){msg("Date YYYY-MM-DD में भरें। "+e.getMessage());}
         }));
         add(summary);add(amount);add(paid);add(due);
+        add(button("Pay Now (UPI)",()->startUpiPayment(name.getText().toString(),number(amount), "BRT Tiffin Invoice")));
+        add(button("Show Payment QR",()->showPaymentQr(number(amount))));
         add(button("Save Invoice + Generate PDF",()->{
             if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
             try{
@@ -239,7 +248,11 @@ public class MainActivity extends Activity {
           String.format(Locale.US,"Received: Rs. %.2f",o.optDouble("paid")),
           String.format(Locale.US,"Balance due: Rs. %.2f",o.optDouble("amount")-o.optDouble("paid")),
           "Absent meals are not charged.","Thank you for choosing B. R. Treats!"};
-        int y=250;for(String s:lines){c.drawText(s,40,y,p);y+=38;}d.finishPage(page);
+        int y=250;for(String s:lines){c.drawText(s,40,y,p);y+=38;}
+        p.setTextSize(12);c.drawText("UPI ID: "+UPI_ID,40,790,p);
+        try{Bitmap qr=makeQr("upi://pay?pa="+UPI_ID+"&pn="+Uri.encode(UPI_NAME)+"&am="+String.format(Locale.US,"%.2f",Math.max(0,o.optDouble("amount")-o.optDouble("paid")))+"&cu=INR",150,150);
+            c.drawBitmap(qr,null,new RectF(400,650,550,800),p);}catch(Exception ignored){}
+        d.finishPage(page);
         try{File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
             FileOutputStream out=new FileOutputStream(f);d.writeTo(out);out.close();d.close();
             PrintManager pm=(PrintManager)getSystemService(PRINT_SERVICE);
@@ -274,6 +287,33 @@ public class MainActivity extends Activity {
             JSONObject o=manufacturing.optJSONObject(i);if(o!=null)add(text(o.optString("date")+" | "+o.optString("service")+" | "+o.optString("party")+" | ₹"+o.optDouble("total"),13,false));
         }
         nav();
+    }
+    Bitmap makeQr(String value,int width,int height)throws Exception{
+        BitMatrix matrix=new MultiFormatWriter().encode(value,BarcodeFormat.QR_CODE,width,height);
+        Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        for(int x=0;x<width;x++)for(int y=0;y<height;y++)bitmap.setPixel(x,y,matrix.get(x,y)?Color.BLACK:Color.WHITE);
+        return bitmap;
+    }
+    void showPaymentQr(double amount){
+        try{
+            String uri="upi://pay?pa="+UPI_ID+"&pn="+Uri.encode(UPI_NAME)+"&am="+String.format(Locale.US,"%.2f",Math.max(0,amount))+"&cu=INR";
+            ImageView image=new ImageView(this);image.setImageBitmap(makeQr(uri,700,700));image.setAdjustViewBounds(true);
+            LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(12),dp(18),dp(12));box.setOrientation(1);
+            TextView title=text("Scan to pay B. R. Treats",18,true);title.setGravity(Gravity.CENTER);box.addView(title);
+            box.addView(image,new LinearLayout.LayoutParams(-1,dp(280)));
+            TextView id=text("UPI ID: "+UPI_ID+"\\nPayee: "+UPI_NAME+"\\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
+            new AlertDialog.Builder(this).setView(box).setPositiveButton("Close",null).show();
+        }catch(Exception e){msg("QR बनाने में समस्या: "+e.getMessage());}
+    }
+    void startUpiPayment(String customer,double amount,String note){
+        if(amount<=0){msg("पहले सही बिल राशि भरें।");return;}
+        try{
+            Uri uri=Uri.parse("upi://pay").buildUpon().appendQueryParameter("pa",UPI_ID)
+                .appendQueryParameter("pn",UPI_NAME).appendQueryParameter("tn",note+" - "+customer)
+                .appendQueryParameter("am",String.format(Locale.US,"%.2f",amount)).appendQueryParameter("cu","INR").build();
+            Intent intent=new Intent(Intent.ACTION_VIEW,uri);
+            startActivity(Intent.createChooser(intent,"Pay with UPI app"));
+        }catch(Exception e){msg("कोई UPI ऐप उपलब्ध नहीं मिला। "+e.getMessage());}
     }
     void msg(String s){new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK",null).show();}
 }
