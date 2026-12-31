@@ -62,6 +62,11 @@ public class MainActivity extends Activity {
         root=new LinearLayout(this);root.setOrientation(1);
         root.setPadding(dp(18),dp(14),dp(18),dp(24));root.setBackgroundColor(Color.rgb(248,249,251));
         sc.addView(root);setContentView(sc);
+        ImageView headerLogo=new ImageView(this);
+        try{headerLogo.setImageResource(R.drawable.brt_logo);}catch(Exception ignored){}
+        headerLogo.setAdjustViewBounds(true);headerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(dp(190),dp(125));logoLp.gravity=Gravity.CENTER;
+        addRoot(headerLogo);
         TextView h=text("B. R. TREATS",25,true);h.setTextColor(Color.rgb(20,65,105));h.setGravity(Gravity.CENTER);addRoot(h);
         TextView sub=text("BUSINESS PRO 3.0  |  "+title,14,false);sub.setGravity(Gravity.CENTER);addRoot(sub);
         body=new LinearLayout(this);body.setOrientation(1);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
@@ -76,11 +81,6 @@ public class MainActivity extends Activity {
     }
     void showHome(){
         shell("Home");
-        ImageView logo=new ImageView(this);
-        try{logo.setImageResource(R.drawable.brt_logo);}catch(Exception ignored){}
-        logo.setAdjustViewBounds(true);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(190),dp(170));lp.gravity=Gravity.CENTER;
-        body.addView(logo,lp);
         TextView welcome=text("घर जैसा खाना उनके डोरस्टेप तक",18,true);welcome.setGravity(Gravity.CENTER);add(welcome);
         add(text("आपका बिजनेस डैशबोर्ड",17,true));
         add(button("1. Present / Absent",()->showAttendance()));
