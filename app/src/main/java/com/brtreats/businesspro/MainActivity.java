@@ -309,7 +309,7 @@ public class MainActivity extends Activity {
             LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(12),dp(18),dp(12));box.setOrientation(1);
             TextView title=text("Scan to pay B. R. Treats",18,true);title.setGravity(Gravity.CENTER);box.addView(title);
             box.addView(image,new LinearLayout.LayoutParams(-1,dp(280)));
-            TextView id=text("UPI ID: "+UPI_ID+"\nPayee: "+UPI_NAME+"\\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
+            TextView id=text("UPI ID: "+UPI_ID+"\nPayee: "+UPI_NAME+"\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
             new AlertDialog.Builder(this).setView(box).setPositiveButton("Close",null).show();
         }catch(Exception e){msg("QR बनाने में समस्या: "+e.getMessage());}
     }
