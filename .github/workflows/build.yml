@@ -1,0 +1,31 @@
+name: Build BRT Business Pro Fresh
+on:
+  workflow_dispatch:
+  push:
+    branches: [brt-fresh-start-2026]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: gradle assembleDebug
+      - name: Package fresh source and APK
+        run: |
+          mkdir -p release
+          zip -r release/BRT_Business_Pro_Fresh_Source.zip settings.gradle build.gradle gradle.properties app README.md
+          cp app/build/outputs/apk/debug/app-debug.apk release/BRT_Business_Pro_Fresh.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BRT-Business-Pro-Fresh-Release
+          path: release/*
+          if-no-files-found: error
