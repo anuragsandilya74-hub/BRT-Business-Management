@@ -132,10 +132,10 @@ public class MainActivity extends Activity {
         if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
         customerSpinner=new Spinner(this);customerSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,customerNames()));
         EditText date=edit("Date (YYYY-MM-DD)",false);date.setText(today());
-        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch Present (टिक = उपस्थित)");lunch.setChecked(false);
-        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner Present (टिक = उपस्थित)");dinner.setChecked(false);
+        CheckBox lunch=new CheckBox(this);lunch.setText("Lunch: PRESENT ✓ / ABSENT □  — Present के लिए टिक लगाएँ");lunch.setChecked(false);
+        CheckBox dinner=new CheckBox(this);dinner.setText("Dinner: PRESENT ✓ / ABSENT □  — Present के लिए टिक लगाएँ");dinner.setChecked(false);
         add(text("Customer",14,true));add(customerSpinner);add(date);
-        add(text("जिस भोजन की डिलीवरी हुई है, उसी पर टिक लगाएँ। बिना टिक वाला भोजन अनुपस्थित माना जाएगा।",13,false));
+        add(text("शुरुआत में Lunch और Dinner दोनों ABSENT रहते हैं। जिस भोजन की डिलीवरी हुई हो, उसी के सामने टिक लगाएँ। टिक = PRESENT, बिना टिक = ABSENT।",13,false));
         add(lunch);add(dinner);
         add(button("Save Attendance",()->{
             String d=date.getText().toString().trim();if(d.isEmpty())d=today();
