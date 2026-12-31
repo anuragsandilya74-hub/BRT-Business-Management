@@ -9,6 +9,7 @@ import android.content.*;
 import android.view.*;
 import android.widget.*;
 import android.net.Uri;
+import androidx.core.content.FileProvider;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.common.BitMatrix;
@@ -186,7 +187,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){msg("Date YYYY-MM-DD में भरें। "+e.getMessage());}
         }));
         add(summary);add(amount);add(paid);add(due);
-        add(button("Pay Now (UPI)",()->startUpiPayment(name.getText().toString(),number(amount), "BRT Tiffin Invoice")));
+        add(button("Pay Now (UPI)",()->startUpiPayment(name.getText().toString(),Math.max(0,number(amount)-number(paid)), "BRT Tiffin Invoice")));
         add(button("Show Payment QR",()->showPaymentQr(number(amount))));
         add(button("Save Invoice + Generate PDF",()->{
             if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
@@ -256,6 +257,7 @@ public class MainActivity extends Activity {
         try{File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
             FileOutputStream out=new FileOutputStream(f);d.writeTo(out);out.close();d.close();
             PrintManager pm=(PrintManager)getSystemService(PRINT_SERVICE);
+            sharePdf(f);
             pm.print("BRT Invoice",new PrintDocumentAdapter(){
                 public void onLayout(PrintAttributes oldA,PrintAttributes newA,CancellationSignal cs,LayoutResultCallback cb,Bundle ex){
                     cb.onLayoutFinished(new PrintDocumentInfo.Builder(f.getName()).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(),true);}
@@ -288,7 +290,7 @@ public class MainActivity extends Activity {
         }
         nav();
     }
-    Bitmap makeQr(String value,int width,int height)throws Exception{
+    void sharePdf(File file){\n        try{Uri uri=FileProvider.getUriForFile(this,"com.brtreats.businesspro.fileprovider",file);\n            Intent share=new Intent(Intent.ACTION_SEND);share.setType("application/pdf");share.putExtra(Intent.EXTRA_STREAM,uri);\n            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(share,"Share BRT invoice PDF"));\n        }catch(Exception e){msg("PDF share error: "+e.getMessage());}\n    }\n    Bitmap makeQr(String value,int width,int height)throws Exception{
         BitMatrix matrix=new MultiFormatWriter().encode(value,BarcodeFormat.QR_CODE,width,height);
         Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         for(int x=0;x<width;x++)for(int y=0;y<height;y++)bitmap.setPixel(x,y,matrix.get(x,y)?Color.BLACK:Color.WHITE);
