@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
     }
     void showInvoice(){
         shell("Invoicing");
-        add(text("Tiffin Service Invoice - Attendance Based",19,true));
+        add(text("Tiffin Service Invoice",19,true));
         if(customers.length()==0){add(text("पहले Customer List में ग्राहक जोड़ें।",15,false));nav();return;}
         Spinner customer=new Spinner(this);
         Spinner mealType=new Spinner(this);mealType.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,mealTypes));
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         }));
         add(summary);add(amount);add(paid);add(due);
         add(button("Pay Now (UPI)",()->startUpiPayment(name.getText().toString(),Math.max(0,number(amount)-number(paid)), "BRT Tiffin Invoice")));
-        add(button("Show Payment QR",()->showPaymentQr(number(amount))));
+        add(button("Show Payment QR",()->showPaymentQr(Math.max(0,number(amount)-number(paid)))));
         add(button("Save Invoice + Generate PDF",()->{
             if(name.getText().toString().trim().isEmpty()||amount.getText().toString().trim().isEmpty()){msg("Customer name और amount भरें");return;}
             try{
