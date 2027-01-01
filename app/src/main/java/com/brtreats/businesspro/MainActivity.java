@@ -285,20 +285,20 @@ public class MainActivity extends Activity {
                 .appendQueryParameter("am",String.format(Locale.US,"%.2f",due))
                 .appendQueryParameter("cu","INR").build().toString();
 
-            org.apache.pdfbox.pdmodel.PDDocument doc=new org.apache.pdfbox.pdmodel.PDDocument();
-            org.apache.pdfbox.pdmodel.PDPage page=new org.apache.pdfbox.pdmodel.PDPage(
-                new org.apache.pdfbox.pdmodel.common.PDRectangle(595,842));
+            com.tom_roush.pdfbox.pdmodel.PDDocument doc=new com.tom_roush.pdfbox.pdmodel.PDDocument();
+            com.tom_roush.pdfbox.pdmodel.PDPage page=new com.tom_roush.pdfbox.pdmodel.PDPage(
+                new com.tom_roush.pdfbox.pdmodel.common.PDRectangle(595,842));
             doc.addPage(page);
 
-            try(org.apache.pdfbox.pdmodel.PDPageContentStream cs=
-                    new org.apache.pdfbox.pdmodel.PDPageContentStream(doc,page)){
+            try(com.tom_roush.pdfbox.pdmodel.PDPageContentStream cs=
+                    new com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc,page)){
                 try{
                     Bitmap logo=BitmapFactory.decodeResource(getResources(),R.drawable.brt_logo);
                     if(logo!=null){
                         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
                         logo.compress(Bitmap.CompressFormat.PNG,100,bytes);
-                        org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject img=
-                            org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,logo);
+                        com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject img=
+                            com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,logo);
                         float scale=Math.min(180f/logo.getWidth(),110f/logo.getHeight());
                         float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
                         cs.drawImage(img,(595-w)/2,710,w,h);
@@ -307,7 +307,7 @@ public class MainActivity extends Activity {
                 }catch(Exception ignored){}
 
                 cs.beginText();
-                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,23);
+                cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,23);
                 cs.newLineAtOffset(40,680);cs.showText("B. R. TREATS");cs.endText();
 
                 String[] lines={
@@ -329,49 +329,49 @@ public class MainActivity extends Activity {
                 float y=640;
                 for(int i=0;i<lines.length;i++){
                     cs.beginText();
-                    cs.setFont(i==0?org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD:
-                        org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,i==0?15:12);
+                    cs.setFont(i==0?com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD:
+                        com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,i==0?15:12);
                     cs.newLineAtOffset(40,y);cs.showText(lines[i]);cs.endText();
                     y-=29;
                 }
                 cs.beginText();
-                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,11);
+                cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,11);
                 cs.newLineAtOffset(40,235);cs.showText("UPI ID: "+UPI_ID+" | Payee: "+UPI_NAME);cs.endText();
                 cs.beginText();
-                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,10);
+                cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,10);
                 cs.newLineAtOffset(40,215);cs.showText("Thank you for choosing B. R. Treats!");cs.endText();
 
                 if(due>0.009){
                     cs.beginText();
-                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,17);
+                    cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,17);
                     cs.newLineAtOffset(40,165);cs.showText("PAY NOW - TAP HERE TO PAY");cs.endText();
 
                     Bitmap qr=makeQr(upiUri,360,360);
-                    org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject qrImg=
-                        org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,qr);
+                    com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject qrImg=
+                        com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,qr);
                     cs.drawImage(qrImg,405,55,135,135);
                     qr.recycle();
 
-                    org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink payLink=
-                        new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
-                    payLink.setRectangle(new org.apache.pdfbox.pdmodel.common.PDRectangle(35,150,300,32));
-                    org.apache.pdfbox.pdmodel.interactive.action.PDActionURI payAction=
-                        new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+                    com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink payLink=
+                        new com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+                    payLink.setRectangle(new com.tom_roush.pdfbox.pdmodel.common.PDRectangle(35,150,300,32));
+                    com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI payAction=
+                        new com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI();
                     payAction.setURI(upiUri);payLink.setAction(payAction);page.getAnnotations().add(payLink);
 
-                    org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink qrLink=
-                        new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
-                    qrLink.setRectangle(new org.apache.pdfbox.pdmodel.common.PDRectangle(400,50,145,145));
-                    org.apache.pdfbox.pdmodel.interactive.action.PDActionURI qrAction=
-                        new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+                    com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink qrLink=
+                        new com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+                    qrLink.setRectangle(new com.tom_roush.pdfbox.pdmodel.common.PDRectangle(400,50,145,145));
+                    com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI qrAction=
+                        new com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI();
                     qrAction.setURI(upiUri);qrLink.setAction(qrAction);page.getAnnotations().add(qrLink);
 
                     cs.beginText();
-                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,9);
+                    cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,9);
                     cs.newLineAtOffset(405,42);cs.showText("Scan QR or tap to pay");cs.endText();
                 }else{
                     cs.beginText();
-                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,16);
+                    cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,16);
                     cs.newLineAtOffset(40,165);cs.showText("PAID IN FULL - THANK YOU");cs.endText();
                 }
             }
