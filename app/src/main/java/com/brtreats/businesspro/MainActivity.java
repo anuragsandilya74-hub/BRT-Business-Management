@@ -84,7 +84,8 @@ public class MainActivity extends Activity {
         try{headerLogo.setImageResource(R.drawable.brt_logo);}catch(Exception ignored){}
         headerLogo.setAdjustViewBounds(true);headerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(dp(190),dp(125));logoLp.gravity=Gravity.CENTER;
-        addRoot(headerLogo);
+        headerLogo.setContentDescription("B. R. Treats logo");
+        root.addView(headerLogo,logoLp);
         TextView h=text("B. R. TREATS",25,true);h.setTextColor(Color.rgb(13,92,112));h.setGravity(Gravity.CENTER);addRoot(h);
         TextView sub=text("BUSINESS PRO 3.0  |  "+title,14,true);sub.setTextColor(Color.rgb(230,105,35));sub.setGravity(Gravity.CENTER);addRoot(sub);
         body=new LinearLayout(this);body.setOrientation(1);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
@@ -273,41 +274,133 @@ public class MainActivity extends Activity {
     }
     double number(EditText e){try{return Double.parseDouble(e.getText().toString().trim());}catch(Exception x){return 0;}}
     void makePdf(JSONObject o){
-        PdfDocument d=new PdfDocument();PdfDocument.Page page=d.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
-        Canvas c=page.getCanvas();Paint p=new Paint(3);
-        try{Bitmap b=BitmapFactory.decodeResource(getResources(),R.drawable.brt_logo);if(b!=null){
-            float sc=Math.min(180f/b.getWidth(),145f/b.getHeight());float w=b.getWidth()*sc,h=b.getHeight()*sc;
-            c.drawBitmap(b,null,new RectF((595-w)/2,18,(595+w)/2,18+h),p);}}catch(Exception ignored){}
-        p.setColor(Color.rgb(20,65,105));p.setTextSize(23);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("B. R. TREATS",40,205,p);
-        p.setColor(Color.DKGRAY);p.setTextSize(15);p.setTypeface(Typeface.DEFAULT);
-        String[] lines={"TIFFIN SERVICE INVOICE","Invoice date: "+o.optString("date"),"Customer: "+o.optString("name"),
-          "Phone: "+o.optString("phone"),"Address: "+o.optString("address"),"Plan: "+o.optString("plan"),"Meal type: "+o.optString("meal"),
-          "Billing period: "+o.optString("from")+" to "+o.optString("to"),
-          "Lunch present: "+o.optInt("lunchCount"),"Dinner present: "+o.optInt("dinnerCount"),
-          "Total meals present: "+o.optInt("mealCount"),
-          String.format(Locale.US,"Rate per meal: Rs. %.2f",o.optDouble("rate")),
-          String.format(Locale.US,"Invoice amount: Rs. %.2f",o.optDouble("amount")),
-          String.format(Locale.US,"Received: Rs. %.2f",o.optDouble("paid")),
-          String.format(Locale.US,"Balance due: Rs. %.2f",o.optDouble("amount")-o.optDouble("paid")),
-          "Absent meals are not charged.","Thank you for choosing B. R. Treats!"};
-        int y=250;for(String s:lines){c.drawText(s,40,y,p);y+=38;}
-        p.setTextSize(12);c.drawText("UPI ID: "+UPI_ID,40,790,p);
-        try{Bitmap qr=makeQr("upi://pay?pa="+UPI_ID+"&pn="+Uri.encode(UPI_NAME)+"&am="+String.format(Locale.US,"%.2f",Math.max(0,o.optDouble("amount")-o.optDouble("paid")))+"&cu=INR",150,150);
-            c.drawBitmap(qr,null,new RectF(400,650,550,800),p);}catch(Exception ignored){}
-        d.finishPage(page);
-        try{File f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
-            FileOutputStream out=new FileOutputStream(f);d.writeTo(out);out.close();d.close();
+        File f=null;
+        try{
+            com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+            double due=Math.max(0,o.optDouble("amount")-o.optDouble("paid"));
+            String upiUri=Uri.parse("upi://pay").buildUpon()
+                .appendQueryParameter("pa",UPI_ID)
+                .appendQueryParameter("pn",UPI_NAME)
+                .appendQueryParameter("tn","BRT Invoice - "+o.optString("name"))
+                .appendQueryParameter("am",String.format(Locale.US,"%.2f",due))
+                .appendQueryParameter("cu","INR").build().toString();
+
+            org.apache.pdfbox.pdmodel.PDDocument doc=new org.apache.pdfbox.pdmodel.PDDocument();
+            org.apache.pdfbox.pdmodel.PDPage page=new org.apache.pdfbox.pdmodel.PDPage(
+                new org.apache.pdfbox.pdmodel.common.PDRectangle(595,842));
+            doc.addPage(page);
+
+            try(org.apache.pdfbox.pdmodel.PDPageContentStream cs=
+                    new org.apache.pdfbox.pdmodel.PDPageContentStream(doc,page)){
+                try{
+                    Bitmap logo=BitmapFactory.decodeResource(getResources(),R.drawable.brt_logo);
+                    if(logo!=null){
+                        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                        logo.compress(Bitmap.CompressFormat.PNG,100,bytes);
+                        org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject img=
+                            org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,logo);
+                        float scale=Math.min(180f/logo.getWidth(),110f/logo.getHeight());
+                        float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
+                        cs.drawImage(img,(595-w)/2,710,w,h);
+                        logo.recycle();
+                    }
+                }catch(Exception ignored){}
+
+                cs.beginText();
+                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,23);
+                cs.newLineAtOffset(40,680);cs.showText("B. R. TREATS");cs.endText();
+
+                String[] lines={
+                    "TIFFIN SERVICE INVOICE",
+                    "Invoice date: "+o.optString("date"),
+                    "Customer: "+o.optString("name"),
+                    "Phone: "+o.optString("phone"),
+                    "Address: "+o.optString("address"),
+                    "Plan: "+o.optString("plan")+" | Meal type: "+o.optString("meal"),
+                    "Billing period: "+o.optString("from")+" to "+o.optString("to"),
+                    "Lunch present: "+o.optInt("lunchCount")+" | Dinner present: "+o.optInt("dinnerCount"),
+                    "Total meals present: "+o.optInt("mealCount"),
+                    String.format(Locale.US,"Rate per meal: Rs. %.2f",o.optDouble("rate")),
+                    String.format(Locale.US,"Invoice amount: Rs. %.2f",o.optDouble("amount")),
+                    String.format(Locale.US,"Received: Rs. %.2f",o.optDouble("paid")),
+                    String.format(Locale.US,"Balance due: Rs. %.2f",due),
+                    "Absent meals are not charged."
+                };
+                float y=640;
+                for(int i=0;i<lines.length;i++){
+                    cs.beginText();
+                    cs.setFont(i==0?org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD:
+                        org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,i==0?15:12);
+                    cs.newLineAtOffset(40,y);cs.showText(lines[i]);cs.endText();
+                    y-=29;
+                }
+                cs.beginText();
+                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,11);
+                cs.newLineAtOffset(40,235);cs.showText("UPI ID: "+UPI_ID+" | Payee: "+UPI_NAME);cs.endText();
+                cs.beginText();
+                cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,10);
+                cs.newLineAtOffset(40,215);cs.showText("Thank you for choosing B. R. Treats!");cs.endText();
+
+                if(due>0.009){
+                    cs.beginText();
+                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,17);
+                    cs.newLineAtOffset(40,165);cs.showText("PAY NOW - TAP HERE TO PAY");cs.endText();
+
+                    Bitmap qr=makeQr(upiUri,360,360);
+                    org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject qrImg=
+                        org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,qr);
+                    cs.drawImage(qrImg,405,55,135,135);
+                    qr.recycle();
+
+                    org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink payLink=
+                        new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+                    payLink.setRectangle(new org.apache.pdfbox.pdmodel.common.PDRectangle(35,150,300,32));
+                    org.apache.pdfbox.pdmodel.interactive.action.PDActionURI payAction=
+                        new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+                    payAction.setURI(upiUri);payLink.setAction(payAction);page.getAnnotations().add(payLink);
+
+                    org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink qrLink=
+                        new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+                    qrLink.setRectangle(new org.apache.pdfbox.pdmodel.common.PDRectangle(400,50,145,145));
+                    org.apache.pdfbox.pdmodel.interactive.action.PDActionURI qrAction=
+                        new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+                    qrAction.setURI(upiUri);qrLink.setAction(qrAction);page.getAnnotations().add(qrLink);
+
+                    cs.beginText();
+                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA,9);
+                    cs.newLineAtOffset(405,42);cs.showText("Scan QR or tap to pay");cs.endText();
+                }else{
+                    cs.beginText();
+                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,16);
+                    cs.newLineAtOffset(40,165);cs.showText("PAID IN FULL - THANK YOU");cs.endText();
+                }
+            }
+
+            f=new File(getExternalFilesDir(null),"BRT_Invoice_"+System.currentTimeMillis()+".pdf");
+            doc.save(f);doc.close();
+
+            final File invoiceFile=f;
+            sharePdf(invoiceFile);
             PrintManager pm=(PrintManager)getSystemService(PRINT_SERVICE);
-            sharePdf(f);
             pm.print("BRT Invoice",new PrintDocumentAdapter(){
-                public void onLayout(PrintAttributes oldA,PrintAttributes newA,CancellationSignal cs,LayoutResultCallback cb,Bundle ex){
-                    cb.onLayoutFinished(new PrintDocumentInfo.Builder(f.getName()).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(),true);}
-                public void onWrite(PageRange[] pages,ParcelFileDescriptor dest,CancellationSignal cs,WriteResultCallback cb){
-                    try(InputStream in=new FileInputStream(f);OutputStream out=new FileOutputStream(dest.getFileDescriptor())){
-                        byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);cb.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
-                    }catch(Exception e){cb.onWriteFailed(e.toString());}}
+                public void onLayout(PrintAttributes oldA,PrintAttributes newA,CancellationSignal cs,
+                        LayoutResultCallback cb,Bundle ex){
+                    cb.onLayoutFinished(new PrintDocumentInfo.Builder(invoiceFile.getName())
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(),true);
+                }
+                public void onWrite(PageRange[] pages,ParcelFileDescriptor dest,CancellationSignal cs,
+                        WriteResultCallback cb){
+                    try(InputStream in=new FileInputStream(invoiceFile);
+                        OutputStream out=new FileOutputStream(dest.getFileDescriptor())){
+                        byte[] buf=new byte[8192];int n;
+                        while((n=in.read(buf))>0)out.write(buf,0,n);
+                        cb.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                    }catch(Exception e){cb.onWriteFailed(e.toString());}
+                }
             },null);
-        }catch(Exception e){d.close();msg("PDF error: "+e.getMessage());}
+        }catch(Exception e){
+            msg("PDF बनाने में समस्या: "+e.getMessage());
+        }
     }
     void showManufacturing(){
         shell("Food Manufacturing");
