@@ -242,11 +242,12 @@ public class MainActivity extends Activity {
     JSONObject applyMealType(JSONObject result,String meal)throws Exception{
         int lunch=result.optInt("lunchCount"),dinner=result.optInt("dinnerCount");
         int count=meal.equals("Lunch")?lunch:(meal.equals("Dinner")?dinner:lunch+dinner);
-        // Apply the monthly divisor from the actual meal selection:
-        // combined Lunch + Dinner = monthly package / 60; a single meal = / 30.
-        boolean combinedMeal=meal.equals("Lunch + Dinner together") &&
-            result.optString("plan").equals("Lunch + Dinner");
-        double rate=combinedMeal?3500.0/60.0:1700.0/30.0;
+        // The divisor belongs to the customer's subscribed monthly plan,
+        // not to the one meal selected for this invoice.
+        // A combined Lunch + Dinner subscription remains /60 even when
+        // only lunch OR only dinner is being billed after an absence.
+        boolean combinedPlan=result.optString("plan","Lunch + Dinner").equals("Lunch + Dinner");
+        double rate=combinedPlan?3500.0/60.0:1700.0/30.0;
         result.put("meal",meal);result.put("mealCount",count);result.put("rate",rate);result.put("amount",count*rate);
         return result;
     }
