@@ -45,6 +45,16 @@ public class MainActivity extends Activity {
     }
     Button button(String s,Runnable r){
         Button b=new Button(this); b.setText(s);
+        b.setAllCaps(false); b.setTextColor(Color.WHITE);
+        b.setTextSize(15); b.setTypeface(null,Typeface.BOLD);
+        b.setPadding(dp(14),dp(12),dp(14),dp(12));
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{Color.rgb(13,110,125),Color.rgb(38,95,180)});
+        bg.setCornerRadius(dp(14)); b.setBackground(bg);
+        b.setElevation(dp(3));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.setMargins(0,dp(5),0,dp(5)); b.setLayoutParams(lp);
         b.setOnClickListener(v->r.run()); return b;
     }
     void add(View v){body.addView(v,new LinearLayout.LayoutParams(-1,-2));}
@@ -68,15 +78,15 @@ public class MainActivity extends Activity {
     void shell(String title){
         ScrollView sc=new ScrollView(this);
         root=new LinearLayout(this);root.setOrientation(1);
-        root.setPadding(dp(18),dp(14),dp(18),dp(24));root.setBackgroundColor(Color.rgb(248,249,251));
+        root.setPadding(dp(18),dp(14),dp(18),dp(24));root.setBackgroundColor(Color.rgb(239,246,250));
         sc.addView(root);setContentView(sc);
         ImageView headerLogo=new ImageView(this);
         try{headerLogo.setImageResource(R.drawable.brt_logo);}catch(Exception ignored){}
         headerLogo.setAdjustViewBounds(true);headerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(dp(190),dp(125));logoLp.gravity=Gravity.CENTER;
         addRoot(headerLogo);
-        TextView h=text("B. R. TREATS",25,true);h.setTextColor(Color.rgb(20,65,105));h.setGravity(Gravity.CENTER);addRoot(h);
-        TextView sub=text("BUSINESS PRO 3.0  |  "+title,14,false);sub.setGravity(Gravity.CENTER);addRoot(sub);
+        TextView h=text("B. R. TREATS",25,true);h.setTextColor(Color.rgb(13,92,112));h.setGravity(Gravity.CENTER);addRoot(h);
+        TextView sub=text("BUSINESS PRO 3.0  |  "+title,14,true);sub.setTextColor(Color.rgb(230,105,35));sub.setGravity(Gravity.CENTER);addRoot(sub);
         body=new LinearLayout(this);body.setOrientation(1);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
         notice=text("",13,false);notice.setTextColor(Color.rgb(25,110,65));
     }
@@ -340,8 +350,10 @@ public class MainActivity extends Activity {
             LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(12),dp(18),dp(12));box.setOrientation(1);
             TextView title=text("Scan to pay B. R. Treats",18,true);title.setGravity(Gravity.CENTER);box.addView(title);
             box.addView(image,new LinearLayout.LayoutParams(-1,dp(280)));
+            image.setOnClickListener(v->startUpiPayment("B. R. Treats Invoice",Math.max(0,amount),"BRT Invoice Payment"));
+            TextView hint=text("QR कोड पर टैप करें या स्कैन करें — UPI ऐप खुलेगा",13,true);hint.setTextColor(Color.rgb(20,130,85));hint.setGravity(Gravity.CENTER);box.addView(hint);
             TextView id=text("UPI ID: "+UPI_ID+"\nPayee: "+UPI_NAME+"\nAmount: ₹"+String.format(Locale.US,"%.2f",amount),14,false);id.setGravity(Gravity.CENTER);box.addView(id);
-            new AlertDialog.Builder(this).setView(box).setPositiveButton("Close",null).show();
+            new AlertDialog.Builder(this).setView(box).setPositiveButton("Pay Now", (dialog,which)->startUpiPayment("B. R. Treats Invoice",Math.max(0,amount),"BRT Invoice Payment")).setNegativeButton("Close",null).show();
         }catch(Exception e){msg("QR बनाने में समस्या: "+e.getMessage());}
     }
     void startUpiPayment(String customer,double amount,String note){
