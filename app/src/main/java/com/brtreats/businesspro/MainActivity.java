@@ -242,7 +242,11 @@ public class MainActivity extends Activity {
     JSONObject applyMealType(JSONObject result,String meal)throws Exception{
         int lunch=result.optInt("lunchCount"),dinner=result.optInt("dinnerCount");
         int count=meal.equals("Lunch")?lunch:(meal.equals("Dinner")?dinner:lunch+dinner);
-        double rate=result.optString("plan").equals("Lunch + Dinner")?3500.0/60.0:1700.0/30.0;
+        // Apply the monthly divisor from the actual meal selection:
+        // combined Lunch + Dinner = monthly package / 60; a single meal = / 30.
+        boolean combinedMeal=meal.equals("Lunch + Dinner together") &&
+            result.optString("plan").equals("Lunch + Dinner");
+        double rate=combinedMeal?3500.0/60.0:1700.0/30.0;
         result.put("meal",meal);result.put("mealCount",count);result.put("rate",rate);result.put("amount",count*rate);
         return result;
     }
@@ -342,9 +346,13 @@ public class MainActivity extends Activity {
                 cs.newLineAtOffset(40,215);cs.showText("Thank you for choosing B. R. Treats!");cs.endText();
 
                 if(due>0.009){
+                    // Draw a prominent payment button and make the whole area a PDF hyperlink.
+                    cs.setNonStrokingColor(18,105,150);
+                    cs.addRect(40,145,310,46);cs.fill();
                     cs.beginText();
+                    cs.setNonStrokingColor(255,255,255);
                     cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,17);
-                    cs.newLineAtOffset(40,165);cs.showText("PAY NOW - TAP HERE TO PAY");cs.endText();
+                    cs.newLineAtOffset(58,162);cs.showText("PAY NOW  -  TAP HERE TO PAY");cs.endText();
 
                     Bitmap qr=makeQr(upiUri,360,360);
                     com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject qrImg=
@@ -354,7 +362,7 @@ public class MainActivity extends Activity {
 
                     com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink payLink=
                         new com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
-                    payLink.setRectangle(new com.tom_roush.pdfbox.pdmodel.common.PDRectangle(35,150,300,32));
+                    payLink.setRectangle(new com.tom_roush.pdfbox.pdmodel.common.PDRectangle(35,140,320,56));
                     com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI payAction=
                         new com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI();
                     payAction.setURI(upiUri);payLink.setAction(payAction);page.getAnnotations().add(payLink);
